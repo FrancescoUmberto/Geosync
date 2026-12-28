@@ -51,8 +51,8 @@ out count;
 `geosync serve` runs Overpass on any OSM file, with no configuration: typically a past version rebuilt by `geosync restore` (see {doc}`history`), or an area cut by `geosync extract`.
 
 ```bash
-geosync serve data/sud-rec-4065.osm.pbf
-geosync serve data/sud-rec-4065.osm.pbf --bbox 16.85,41.11,16.88,41.13 --port 12345
+geosync serve data/sud-rec-4065-20261220.osm.pbf
+geosync serve data/sud-rec-4065-20261220.osm.pbf --bbox 16.85,41.11,16.88,41.13 --port 12345
 ```
 
 The file is converted to a BZ2 next to it, `{name}[_{bbox}].osm.bz2`, unless that is already newer, and the database is built from it, in the same `geosync-overpass` container. From Python: `geosync.serve(source, bbox=None, port=12345)`.

@@ -2,6 +2,17 @@
 
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- `geosync backfill --from DAY [--to DAY]` (or `geosync.backfill`) downloads the history of past days from Geofabrik, a dated PBF and the diffs after it, so that `geosync restore` can rebuild any day between them. Geofabrik keeps its diffs for about four months.
+- `geosync info FILE` shows the sequence and time of an OSM file, read from its header.
+
+### Changed
+
+- A restored PBF is named after its sequence and its day, `{zone}-rec-{seq}-{YYYYMMDD}.osm.pbf` (e.g. `sud-rec-4065-20261220.osm.pbf`), instead of `{zone}-rec-{seq}.osm.pbf`.
+
 ## [0.3.0] - 2026-12-25
 
 ### Added

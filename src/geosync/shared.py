@@ -1,6 +1,7 @@
 import os
 import tempfile
 from collections.abc import Iterable
+from datetime import date
 from pathlib import Path
 
 BASE_URL: str = "https://download.geofabrik.de"
@@ -62,6 +63,11 @@ def state_url(extract: str) -> str:
     return f"{updates_url(extract)}/state.txt"
 
 
+def folder_url(extract: str) -> str:
+    """The folder of an extract: its latest PBF, and the dated ones Geofabrik keeps."""
+    return f"{BASE_URL}/{extract}/"
+
+
 def download_url(extract: str) -> str:
     """
     Return the URL of the ``{zone}-latest.osm.pbf`` file for an extract.
@@ -71,4 +77,10 @@ def download_url(extract: str) -> str:
     :rtype: str
     """
     zone = extract.split("/")[-1]
-    return f"{BASE_URL}/{extract}/{zone}-latest.osm.pbf"
+    return f"{folder_url(extract)}{zone}-latest.osm.pbf"
+
+
+def dated_url(extract: str, day: date) -> str:
+    """The URL of the PBF of ``day``, e.g. ``sud-261201.osm.pbf``."""
+    zone = extract.split("/")[-1]
+    return f"{folder_url(extract)}{zone}-{day:%y%m%d}.osm.pbf"

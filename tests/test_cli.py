@@ -14,7 +14,7 @@ from geosync.history import HistoryError
 from geosync.log import Logger, LogLevel
 from geosync.state import ReplicationState
 from geosync.sync import Action, Result
-from tests.test_state import BBOX, ids, write_area
+from tests.test_state import BBOX, ids, write_area, write_pbf
 
 log = Logger(__name__, level=LogLevel.DEBUG)
 
@@ -104,6 +104,7 @@ def test_prints_one_line_per_extract(
         (["update", "--config", "."], "Is a directory"),
         (["update", "--config", "invalid.yaml"], "at least one extract"),
         (["restore", "--config", "x.yaml", "--extract", "e"], "--sequence --date"),
+        (["backfill", "--config", "x.yaml"], "required: --from"),
         (["extract", "x.osm.pbf"], "required: --bbox"),
         (["extract", "x.osm.pbf", "--bbox", "12,41,13"], "expected 4 numbers"),
         (["extract", "x.osm.pbf", "--bbox", "13,41,12,42"], "Invalid bbox"),
@@ -212,6 +213,86 @@ def test_restore_the_only_extract_without_naming_it(
     assert run(monkeypatch, "restore", *args) == 0
     assert calls == [OK.extract]  # the only extract in config_file
     assert capsys.readouterr().out == f"{OK.extract}: restored to {RESTORED}\n"
+
+
+# --- backfill --------------------------------------------------------------------
+
+BASE = Path("/data/centro-base-4046.osm.pbf")
+
+
+@pytest.mark.parametrize(
+    ("args", "end"),
+    [([], None), (["--to", "2026-12-20"], date(2026, 12, 20))],
+)
+def test_backfill(
+    monkeypatch: pytest.MonkeyPatch,
+    config_file: Path,
+    capsys: pytest.CaptureFixture[str],
+    args: list[str],
+    end: date | None,
+) -> None:
+    calls = []
+
+    def backfill(config: Config, extract: str, start: date, to: date | None) -> Path:
+        calls.append((extract, start, to))
+        return BASE
+
+    monkeypatch.setattr(cli, "backfill", backfill)
+    args = ["--config", str(config_file), "--from", "2026-12-01", *args]
+    assert run(monkeypatch, "backfill", *args) == 0
+    assert calls == [(OK.extract, date(2026, 12, 1), end)]
+    out = capsys.readouterr().out
+    assert out == f"{OK.extract}: history from 2026-12-01 saved, base {BASE}\n"
+
+
+def test_backfill_failure_exits_with_1(
+    monkeypatch: pytest.MonkeyPatch,
+    config_file: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    def backfill(config: Config, extract: str, start: date, to: date | None) -> Path:
+        raise requests.ConnectionError("no network")
+
+    monkeypatch.setattr(cli, "backfill", backfill)
+    args = ["--config", str(config_file), "--from", "2026-12-01"]
+    assert run(monkeypatch, "backfill", *args) == 1
+    assert capsys.readouterr().out == f"{OK.extract}: failed (no network)\n"
+
+
+# --- info ------------------------------------------------------------------------
+
+
+def test_info(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    pbf = tmp_path / "sud-latest.osm.pbf"
+    write_pbf(pbf, 4071, "2026-12-26T21:21:21Z")
+    assert run(monkeypatch, "info", str(pbf)) == 0
+    assert capsys.readouterr().out == f"{pbf}: sequence 4071, 2026-12-26T21:21:21Z\n"
+
+
+@pytest.mark.parametrize(
+    ("content", "message"),
+    [
+        (None, "failed (no such file)"),
+        (b"not a PBF", "failed ("),
+        (write_pbf, "no replication position in its header"),
+    ],
+)
+def test_info_without_a_position_exits_with_1(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    content: object,
+    message: str,
+) -> None:
+    pbf = tmp_path / "bari.osm.pbf"
+    if content is write_pbf:
+        write_pbf(pbf)  # no replication header, like an extracted area
+    elif isinstance(content, bytes):
+        pbf.write_bytes(content)
+    assert run(monkeypatch, "info", str(pbf)) == 1
+    assert capsys.readouterr().out.startswith(f"{pbf}: {message}")
 
 
 # --- extract ---------------------------------------------------------------------

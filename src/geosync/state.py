@@ -292,9 +292,13 @@ class Context:
         numbers = (name.removeprefix(prefix).removesuffix(suffix) for name in names)
         return sorted(int(n) for n in numbers if n.isdigit())
 
-    def restored(self, sequence: int) -> PBF:
-        """The PBF rebuilt by ``geosync.history.restore`` at ``sequence``."""
-        return PBF(self.pbf.path.with_name(f"{self.zone}-rec-{sequence}.osm.pbf"))
+    def restored(self, version: ReplicationState) -> PBF:
+        """
+        The PBF rebuilt by ``geosync.history.restore`` at ``version``, named after
+        its sequence and day: ``{zone}-rec-{seq}-{YYYYMMDD}.osm.pbf``.
+        """
+        name = f"{self.zone}-rec-{version.sequence}-{version.timestamp:%Y%m%d}.osm.pbf"
+        return PBF(self.pbf.path.with_name(name))
 
     def local_state(self) -> ReplicationState | None:
         """

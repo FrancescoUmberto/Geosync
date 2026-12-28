@@ -26,6 +26,7 @@
 
 ```{eval-rst}
 .. autofunction:: geosync.restore
+.. autofunction:: geosync.backfill
 .. autoexception:: geosync.HistoryError
 ```
 

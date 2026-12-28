@@ -10,11 +10,11 @@ from geosync import history, sync
 from geosync.config import Config, HistoryConfig
 from geosync.geofabrik import updater
 from geosync.geofabrik.mirror import diff_path, local_states, state_path
-from geosync.history import HistoryError, restore, rotate
+from geosync.history import HistoryError, backfill, restore, rotate
 from geosync.log import Logger, LogLevel
-from geosync.state import Context, ReplicationState
+from geosync.state import PBF, Context, ReplicationState
 from geosync.sync import Action
-from tests.conftest import REMOTE, nodes, state_text
+from tests.conftest import LAST, REMOTE, nodes, state_text
 from tests.test_state import write_pbf
 
 log = Logger(__name__, level=LogLevel.DEBUG)
@@ -156,10 +156,9 @@ def chain(replica: Path, tmp_path: Path) -> Config:
 )
 def test_restore(chain: Config, at: int | date, sequence: int) -> None:
     path = restore(chain, CENTRO, at)
-    assert path.name == f"centro-rec-{sequence}.osm.pbf"
+    assert path.name == f"centro-rec-{sequence}-202612{sequence:02d}.osm.pbf"
     assert nodes(path) == list(range(1, sequence + 1))
-    position = Context(CENTRO, chain.data_dir).restored(sequence).replication_state()
-    assert position == ReplicationState.parse(state_text(sequence))
+    assert PBF(path).replication_state() == ReplicationState.parse(state_text(sequence))
 
 
 def test_restore_keeps_the_latest_and_the_base(chain: Config) -> None:
@@ -196,7 +195,8 @@ def test_restore_unknown_extract(chain: Config) -> None:
 def test_restore_by_date_takes_the_whole_day(chain: Config) -> None:
     state = state_path(Context(CENTRO, chain.data_dir).diffs_dir, 3)
     state.write_text("sequenceNumber=3\ntimestamp=2026-12-03T18\\:30\\:00Z\n")
-    assert restore(chain, CENTRO, date(2026, 12, 3)).name == "centro-rec-3.osm.pbf"
+    path = restore(chain, CENTRO, date(2026, 12, 3))
+    assert path.name == "centro-rec-3-20261203.osm.pbf"
 
 
 def test_enabling_history_keeps_the_first_diffs_restorable(
@@ -217,3 +217,107 @@ def test_enabling_history_keeps_the_first_diffs_restorable(
     assert result.position == REMOTE
     assert ctx.bases() == [1]
     assert nodes(restore(config, CENTRO, 3)) == [1, 2, 3]
+
+
+# --- backfill: a dated PBF and the replica's diffs, over HTTP ---------------------
+
+
+@pytest.fixture
+def dated(replica: Path, tmp_path: Path) -> Config:
+    """Geofabrik keeps the PBF of 2026-12-01 (sequence 1, node 1) and diffs 2 to 5."""
+    folder = tmp_path / CENTRO
+    folder.mkdir(parents=True)
+    write_pbf(folder / "centro-261201.osm.pbf", 1, "2026-12-01T00:00:00Z")
+    return Config(tmp_path / "data", (CENTRO,))
+
+
+def diffs_on_disk(config: Config) -> list[int]:
+    folder = Context(CENTRO, config.data_dir).diffs_dir
+    return [n for n in range(1, LAST + 1) if diff_path(folder, n).exists()]
+
+
+def test_backfill_then_restore(dated: Config) -> None:
+    base = backfill(dated, CENTRO, date(2026, 12, 2), date(2026, 12, 4))
+    assert base == Context(CENTRO, dated.data_dir).base(1).path
+    assert diffs_on_disk(dated) == [2, 3, 4]
+    assert nodes(restore(dated, CENTRO, date(2026, 12, 3))) == [1, 2, 3]
+
+
+def test_backfill_until_today(dated: Config) -> None:
+    backfill(dated, CENTRO, date(2026, 12, 1))
+    assert diffs_on_disk(dated) == [2, 3, 4, 5]
+
+
+def test_backfill_takes_the_newest_pbf_before_start(
+    dated: Config, tmp_path: Path
+) -> None:
+    for n in (3, 5):
+        pbf = tmp_path / CENTRO / f"centro-2612{n:02d}.osm.pbf"
+        write_pbf(pbf, n, f"2026-12-0{n}T00:00:00Z")
+    base = backfill(dated, CENTRO, date(2026, 12, 4), date(2026, 12, 4))
+    assert base.name == "centro-base-3.osm.pbf"
+    assert diffs_on_disk(dated) == [4]
+
+
+def test_backfill_downloads_the_base_once(
+    dated: Config, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    backfill(dated, CENTRO, date(2026, 12, 1), date(2026, 12, 2))
+
+    def no_download(url: str, target: Path, label: str) -> Path:
+        raise AssertionError(f"{url} downloaded again")
+
+    monkeypatch.setattr(history, "download", no_download)
+    backfill(dated, CENTRO, date(2026, 12, 1))
+    assert diffs_on_disk(dated) == [2, 3, 4, 5]
+
+
+def test_backfill_of_one_day_needs_no_diffs(dated: Config, replica: Path) -> None:
+    (replica / "000" / "000" / "002.state.txt").unlink()  # as if too old
+    backfill(dated, CENTRO, date(2026, 12, 1), date(2026, 12, 1))
+    assert Context(CENTRO, dated.data_dir).bases() == [1]
+    assert diffs_on_disk(dated) == []
+
+
+def test_backfill_without_the_diffs_downloads_nothing(
+    dated: Config, replica: Path
+) -> None:
+    (replica / "000" / "000" / "002.state.txt").unlink()
+    with pytest.raises(HistoryError, match="no longer has diff 2: choose a later"):
+        backfill(dated, CENTRO, date(2026, 12, 1), date(2026, 12, 3))
+    assert Context(CENTRO, dated.data_dir).bases() == []
+
+
+def test_backfill_without_the_diffs_proposes_the_earliest_start(
+    dated: Config, replica: Path, tmp_path: Path
+) -> None:
+    """Diffs 2 and 3 are deleted: the PBF of day 2 cannot be used, that of day 3 can."""
+    for n in (2, 3):
+        (replica / "000" / "000" / f"{n:03d}.state.txt").unlink()
+        pbf = tmp_path / CENTRO / f"centro-2612{n:02d}.osm.pbf"
+        write_pbf(pbf, n, f"2026-12-0{n}T00:00:00Z")
+    message = "no longer has diff 2: the earliest start is 2026-12-03"
+    with pytest.raises(HistoryError, match=message):
+        backfill(dated, CENTRO, date(2026, 12, 1))
+
+
+@pytest.mark.parametrize(
+    ("start", "end", "message"),
+    [
+        (date(2026, 11, 30), None, "Geofabrik has no PBF of 2026-11-30 or before"),
+        (date(2026, 12, 3), date(2026, 12, 2), "2026-12-03 is after 2026-12-02"),
+    ],
+)
+def test_backfill_errors(
+    dated: Config, start: date, end: date | None, message: str
+) -> None:
+    with pytest.raises(HistoryError, match=message):
+        backfill(dated, CENTRO, start, end)
+
+
+def test_backfill_needs_a_position_in_the_header(dated: Config, tmp_path: Path) -> None:
+    pbf = tmp_path / CENTRO / "centro-261201.osm.pbf"
+    pbf.unlink()
+    write_pbf(pbf)
+    with pytest.raises(HistoryError, match="centro-261201.osm.pbf has no replication"):
+        backfill(dated, CENTRO, date(2026, 12, 1))

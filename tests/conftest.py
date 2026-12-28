@@ -10,6 +10,7 @@ from threading import Thread
 import osmium
 import pytest
 
+from geosync import history, shared
 from geosync.geofabrik import updater
 from geosync.log import Logger, LogLevel
 from geosync.state import ReplicationState
@@ -30,7 +31,12 @@ REMOTE = ReplicationState.parse(state_text(LAST))
 
 @pytest.fixture
 def replica(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
-    """Serve a replica over HTTP and return its folder, so tests can break it."""
+    """
+    Serve a replica over HTTP and return its folder, so tests can break it.
+
+    The server is Geofabrik too: it serves all of ``tmp_path``, so a test can add
+    ``{extract}/{zone}-YYMMDD.osm.pbf`` files there.
+    """
     folder = tmp_path / "replica"
     diffs = folder / "000" / "000"
     diffs.mkdir(parents=True)
@@ -44,11 +50,13 @@ def replica(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
         )
         (diffs / f"{n:03d}.osc.gz").write_bytes(gzip.compress(xml.encode()))
 
-    handler = partial(SimpleHTTPRequestHandler, directory=str(folder))
+    handler = partial(SimpleHTTPRequestHandler, directory=str(tmp_path))
     with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
         Thread(target=server.serve_forever, args=(0.01,), daemon=True).start()
         url = f"http://127.0.0.1:{server.server_port}"
-        monkeypatch.setattr(updater, "updates_url", lambda extract: url)
+        monkeypatch.setattr(shared, "BASE_URL", url)
+        for module in (updater, history):
+            monkeypatch.setattr(module, "updates_url", lambda extract: f"{url}/replica")
         yield folder
         server.shutdown()
 

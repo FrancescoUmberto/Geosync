@@ -8,7 +8,7 @@ from .config import (
     RecoveryConfig,
 )
 from .extract import extract
-from .history import HistoryError, restore
+from .history import HistoryError, backfill, restore
 from .serve import serve, stop_overpass
 from .state import BBox, ReplicationState
 from .sync import Action, Result, check, update
@@ -24,6 +24,7 @@ __all__ = [
     "RecoveryConfig",
     "ReplicationState",
     "Result",
+    "backfill",
     "check",
     "extract",
     "restore",

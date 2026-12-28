@@ -1,6 +1,6 @@
 """
-Command line interface: ``geosync check|update|restore --config FILE``, and
-``geosync extract|serve FILE`` and ``geosync stop``, which need no configuration.
+Command line interface: ``geosync check|update|restore|backfill --config FILE``, and
+``geosync info|extract|serve FILE`` and ``geosync stop``, which need no configuration.
 
 Results go to stdout, logs to stderr. Exit codes: 0 on success, 1 if at least one
 extract failed, 2 if the arguments or the configuration are invalid.
@@ -12,10 +12,10 @@ from pathlib import Path
 
 from .config import Config, ConfigError
 from .extract import extract
-from .history import HistoryError, restore
+from .history import HistoryError, backfill, restore
 from .log import configure_logging
 from .serve import serve, stop_overpass
-from .state import BBox
+from .state import PBF, BBox
 from .sync import Result, check, update
 
 COMMANDS = {"check": check, "update": update}
@@ -28,14 +28,15 @@ def main() -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("check", parents=[common], help="tell what update would do")
     commands.add_parser("update", parents=[common], help="bring the files up to date")
-    rec = commands.add_parser(
-        "restore",
-        parents=[common],
-        help="rebuild a past version from the history",
-    )
-    rec.add_argument(
+    one = argparse.ArgumentParser(add_help=False, parents=[common])
+    one.add_argument(
         "--extract",
         help="e.g. europe/italy/sud; optional if the configuration has only one",
+    )
+    rec = commands.add_parser(
+        "restore",
+        parents=[one],
+        help="rebuild a past version from the history",
     )
     at = rec.add_mutually_exclusive_group(required=True)
     at.add_argument("--sequence", type=int, help="a diff sequence number")
@@ -44,6 +45,26 @@ def main() -> int:
         type=date.fromisoformat,
         help="YYYY-MM-DD: the last version published that day",
     )
+    fill = commands.add_parser(
+        "backfill",
+        parents=[one],
+        help="download the history of past days from Geofabrik",
+    )
+    fill.add_argument(
+        "--from",
+        dest="start",
+        type=date.fromisoformat,
+        required=True,
+        help="YYYY-MM-DD: the first day to restore",
+    )
+    fill.add_argument(
+        "--to",
+        dest="end",
+        type=date.fromisoformat,
+        help="YYYY-MM-DD: the last day to restore; default: today",
+    )
+    inf = commands.add_parser("info", help="show the version of an OSM file")
+    inf.add_argument("source", type=Path, help="e.g. data/sud-latest.osm.pbf")
     cut = commands.add_parser("extract", help="cut an area out of an OSM file")
     cut.add_argument("source", type=Path, help="e.g. data/sud-latest.osm.pbf")
     cut.add_argument(
@@ -58,13 +79,17 @@ def main() -> int:
         help="its extension sets the format; default: {name}_{bbox}.osm.pbf",
     )
     srv = commands.add_parser("serve", help="serve an OSM file with Overpass")
-    srv.add_argument("source", type=Path, help="e.g. data/sud-rec-4065.osm.pbf")
+    srv.add_argument(
+        "source", type=Path, help="e.g. data/sud-rec-4065-20261220.osm.pbf"
+    )
     srv.add_argument("--bbox", type=_bbox, help="serve only this area")
     srv.add_argument("--port", type=int, default=12345, help="default: 12345")
     commands.add_parser("stop", help="stop Overpass, whoever started it")
     args = parser.parse_args()
 
     configure_logging()
+    if args.command == "info":
+        return _info(args.source)
     if args.command == "serve":
         try:
             serve(args.source, args.bbox, args.port)
@@ -97,13 +122,19 @@ def main() -> int:
     except (ConfigError, OSError) as e:
         parser.error(str(e))
 
-    if args.command == "restore":
+    if args.command in ("restore", "backfill"):
         chosen = args.extract
         if chosen is None:
             if len(config.extracts) != 1:
-                rec.error(f"--extract is required: {', '.join(config.extracts)}")
+                commands.choices[args.command].error(
+                    f"--extract is required: {', '.join(config.extracts)}"
+                )
             [chosen] = config.extracts
-        try:
+        try:  # requests errors are OSErrors
+            if args.command == "backfill":
+                path = backfill(config, chosen, args.start, args.end)
+                print(f"{chosen}: history from {args.start} saved, base {path}")
+                return 0
             path = restore(
                 config,
                 chosen,
@@ -126,6 +157,23 @@ def _describe(result: Result) -> str:
         return f"{result.extract}: failed ({result.error})"
     position = result.position.sequence if result.position else "none"
     return f"{result.extract}: {result.action.value} (local sequence: {position})"
+
+
+def _info(source: Path) -> int:
+    """The sequence and time in the header of ``source``."""
+    try:
+        if not source.is_file():
+            raise FileNotFoundError("no such file")
+        position = PBF(source).replication_state()
+    except (OSError, RuntimeError) as e:  # RuntimeError: not an OSM file
+        print(f"{source}: failed ({e})")
+        return 1
+    if position is None:
+        print(f"{source}: no replication position in its header")
+        return 1
+    stamp = f"{position.timestamp:%Y-%m-%dT%H:%M:%SZ}"
+    print(f"{source}: sequence {position.sequence}, {stamp}")
+    return 0
 
 
 def _bbox(text: str) -> BBox:

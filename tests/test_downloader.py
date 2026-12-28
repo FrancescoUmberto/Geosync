@@ -1,6 +1,7 @@
 """Downloader tests. ``requests.get`` is replaced by a fake: no network is used."""
 
 from collections.abc import Iterator
+from datetime import date
 from pathlib import Path
 from types import TracebackType
 from typing import Any
@@ -11,7 +12,7 @@ import requests
 from geosync.geofabrik import downloader
 from geosync.log import Logger, LogLevel
 from geosync.state import Context, ReplicationState
-from tests.test_state import GEOFABRIK_STATE, POSITION
+from tests.test_state import GEOFABRIK_STATE, POSITION, write_pbf
 
 log = Logger(__name__, level=LogLevel.DEBUG)
 
@@ -176,3 +177,33 @@ def test_remote_state_is_a_replication_state(
 ) -> None:
     fake_get(monkeypatch, text=GEOFABRIK_STATE)
     assert isinstance(downloader.fetch_remote_state(ctx), ReplicationState)
+
+
+# --- dated PBFs ------------------------------------------------------------------
+
+INDEX = f"""
+<a href="{BASE}/{CENTRO}/centro-260101.osm.pbf">centro-260101.osm.pbf</a>
+<a href="{BASE}/{CENTRO}/centro-261201.osm.pbf">centro-261201.osm.pbf</a>
+<a href="{BASE}/{CENTRO}/centro-261201.osm.pbf.md5">md5</a>
+<a href="{BASE}/{CENTRO}/centro-latest.osm.pbf">centro-latest.osm.pbf</a>
+<a href="{BASE}/{CENTRO}/sud-centro-261226.osm.pbf">another zone</a>
+"""
+
+
+def test_dated_extracts_reads_the_extract_folder(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    get = fake_get(monkeypatch, text=INDEX)
+    days = downloader.dated_extracts(CENTRO)
+    assert get.calls[0][0] == f"{BASE}/{CENTRO}/"
+    assert days == [date(2026, 1, 1), date(2026, 12, 1)]
+
+
+def test_remote_position_reads_only_the_start(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    pbf = tmp_path / "centro-261201.osm.pbf"
+    write_pbf(pbf, POSITION.sequence, f"{POSITION.timestamp:%Y-%m-%dT%H:%M:%SZ}")
+    get = fake_get(monkeypatch, chunks=[pbf.read_bytes(), b"not a PBF"])
+    assert downloader.remote_position("https://example.org/x.osm.pbf") == POSITION
+    assert get.calls[0][1]["headers"] == {"Range": "bytes=0-65535"}

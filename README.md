@@ -152,9 +152,28 @@ geosync restore --config config.yaml --extract europe/italy/sud --date 2026-11-0
 geosync restore --config config.yaml --extract europe/italy/sud --sequence 4065
 ```
 
-The result is `{zone}-rec-{seq}.osm.pbf`, which `geosync serve` can serve with Overpass; `--date` means the last version published by the end of that day, in UTC. `--extract` can be left out when the configuration has a single extract. Restoring uses only the files on disk.
+The result is `{zone}-rec-{seq}-{YYYYMMDD}.osm.pbf`, which `geosync serve` can serve with Overpass; `--date` means the last version published by the end of that day, in UTC. `--extract` can be left out when the configuration has a single extract. Restoring uses only the files on disk.
 
-With `keep_days: 30`, a new base starts a new chain every 30 days, and the chain before the previous one is deleted: the last 30 days, and at most 59, are always restorable. A full download also starts a new chain. See the [documentation](https://francescoumberto.github.io/Geosync/history.html) for details.
+With `keep_days: 30`, a new base starts a new chain every 30 days, and the chain before the previous one is deleted: the last 30 days, and at most 59, are always restorable. A full download also starts a new chain.
+
+Days before the history was enabled can be downloaded from Geofabrik, which keeps a PBF of some past days and about four months of diffs:
+
+```bash
+geosync backfill --config config.yaml --from 2026-11-15 --to 2026-12-01
+```
+
+See the [documentation](https://francescoumberto.github.io/Geosync/history.html) for details.
+
+## File information
+
+`geosync info` shows the version of any OSM file, read from its header:
+
+```bash
+geosync info data/sud-latest.osm.pbf
+# data/sud-latest.osm.pbf: sequence 4071, 2026-12-26T21:21:21Z
+```
+
+It exits with code `1` if the file has no replication position, as an area cut by `geosync extract`.
 
 ## Extracting an area
 

@@ -50,6 +50,11 @@ This installs the `geosync` command and the `geosync` package.
 ```text
 geosync check  --config FILE   # tell what update would do; change nothing
 geosync update --config FILE   # bring every extract, and Overpass, up to date
+geosync restore  --config FILE --date DAY   # rebuild a past version (see History)
+geosync backfill --config FILE --from DAY   # download past days from Geofabrik
+geosync info FILE              # the sequence and time of an OSM file
+geosync extract FILE --bbox …  # cut an area out of an OSM file
+geosync serve FILE             # serve an OSM file with Overpass; geosync stop stops it
 ```
 
 Results go to standard output, one line per extract, with the local sequence after the command:
