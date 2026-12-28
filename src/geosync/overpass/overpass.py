@@ -125,7 +125,8 @@ def _build(client: docker.DockerClient, bz2: BZ2, config: OverpassConfig) -> Non
         },
         volumes={
             VOLUME: {"bind": "/db", "mode": "rw"},
-            str(bz2.path.parent): {"bind": "/input", "mode": "ro"},
+            # Docker takes a relative path for the name of a volume.
+            str(bz2.path.parent.absolute()): {"bind": "/input", "mode": "ro"},
         },
     )
     try:

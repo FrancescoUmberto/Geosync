@@ -118,7 +118,9 @@ def test_init_container_imports_the_bz2_read_only(
         return original(image, name, **options)
 
     monkeypatch.setattr(docker, "run", recording_run)
-    overpass.update_overpass(ctx.bz2, CONFIG)
+    # A relative path, as in `geosync serve FILE`: Docker needs the absolute one.
+    monkeypatch.chdir(ctx.bz2.path.parent)
+    overpass.update_overpass(BZ2(Path(ctx.bz2.path.name)), CONFIG)
     init = runs[0]
     assert init["image"] == "wiktorn/overpass-api"
     assert init["environment"]["OVERPASS_MODE"] == "init"
