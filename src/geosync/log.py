@@ -6,14 +6,16 @@ Custom logger for geosync.
 - LOG FORMAT (timestamp, level, logger name and message) is set by
   ``configure_logging()``. Call it once, from the application entry point (the CLI),
   not from library code, so programs that import the library keep their own format.
+- COLORS: in a terminal the time and the level are colored, unless NO_COLOR is set.
 """
 
 import logging
 import os
+import sys
 from typing import Any
 
 ENV_VAR = "GEOSYNC_LOG_LEVEL"
-LOG_FORMAT = "%(asctime)s %(levelname)-8s %(name)s: %(message)s"
+LOG_FORMAT = "%(asctime)s [%(levelname)2s] @ [%(name)2s] -- %(message)s"
 
 
 class LogLevel:
@@ -26,6 +28,32 @@ class LogLevel:
 
 LEVELS = frozenset(v for k, v in vars(LogLevel).items() if not k.startswith("_"))
 
+# ANSI codes: dim, green, yellow, red, bold red.
+COLORS = {
+    LogLevel.DEBUG: "2",
+    LogLevel.INFO: "32",
+    LogLevel.WARNING: "33",
+    LogLevel.ERROR: "31",
+    LogLevel.CRITICAL: "1;31",
+}
+TIME_COLOR = "38;5;248"  # light gray, from the 256 colors: the same in any theme
+
+
+class ColorFormatter(logging.Formatter):
+    """Color the time and the level of each record."""
+
+    def formatTime(self, record: logging.LogRecord, datefmt: str | None = None) -> str:
+        return _paint(super().formatTime(record, datefmt), TIME_COLOR)
+
+    def formatMessage(self, record: logging.LogRecord) -> str:
+        line = super().formatMessage(record)
+        level = record.levelname
+        return line.replace(level, _paint(level, COLORS.get(level, "0")), 1)
+
+
+def _paint(text: str, color: str) -> str:
+    return f"\033[{color}m{text}\033[0m"
+
 
 def level_from_env() -> str:
     """The level in GEOSYNC_LOG_LEVEL, or INFO if it is unset or not a valid level."""
@@ -35,7 +63,10 @@ def level_from_env() -> str:
 
 def configure_logging(level: str | None = None) -> None:
     """Print log records to stderr with LOG_FORMAT. Call once, from the CLI."""
-    logging.basicConfig(format=LOG_FORMAT, level=level or level_from_env())
+    handler = logging.StreamHandler()
+    color = sys.stderr.isatty() and not os.getenv("NO_COLOR")
+    handler.setFormatter((ColorFormatter if color else logging.Formatter)(LOG_FORMAT))
+    logging.basicConfig(handlers=[handler], level=level or level_from_env())
 
 
 class Logger:

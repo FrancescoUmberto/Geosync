@@ -2,8 +2,8 @@
 Command line interface: ``geosync check|update|restore|backfill --config FILE``, and
 ``geosync info|extract|serve FILE`` and ``geosync stop``, which need no configuration.
 
-Results go to stdout, logs to stderr. Exit codes: 0 on success, 1 if at least one
-extract failed, 2 if the arguments or the configuration are invalid.
+Results go to stdout, logs and errors to stderr. Exit codes: 0 on success, 1 if at
+least one extract failed, 2 if the arguments or the configuration are invalid.
 """
 
 import argparse
@@ -13,10 +13,12 @@ from pathlib import Path
 from .config import Config, ConfigError
 from .extract import extract
 from .history import HistoryError, backfill, restore
-from .log import configure_logging
+from .log import Logger, configure_logging
 from .serve import serve, stop_overpass
 from .state import PBF, BBox
 from .sync import Result, check, update
+
+log = Logger(__name__)
 
 COMMANDS = {"check": check, "update": update}
 
@@ -94,7 +96,7 @@ def main() -> int:
         try:
             serve(args.source, args.bbox, args.port)
         except Exception as e:  # e.g. Docker not running: reported, not raised
-            print(f"{args.source}: failed ({e})")
+            log.error("%s: failed (%s)", args.source, e)
             return 1
         print(
             f"{args.source}: Overpass on http://localhost:{args.port}/api/interpreter"
@@ -104,7 +106,7 @@ def main() -> int:
         try:
             stopped = stop_overpass()
         except RuntimeError as e:
-            print(f"failed ({e})")
+            log.error("failed (%s)", e)
             return 1
         print("Overpass stopped" if stopped else "Overpass was not running")
         return 0
@@ -112,7 +114,7 @@ def main() -> int:
         try:
             path = extract(args.source, args.bbox, args.output)
         except (OSError, RuntimeError) as e:
-            print(f"{args.source}: failed ({e})")
+            log.error("%s: failed (%s)", args.source, e)
             return 1
         print(f"{args.source}: extracted to {path}")
         return 0
@@ -141,7 +143,7 @@ def main() -> int:
                 args.sequence if args.sequence is not None else args.date,
             )
         except (HistoryError, OSError, RuntimeError) as e:
-            print(f"{chosen}: failed ({e})")
+            log.error("%s: failed (%s)", chosen, e)
             return 1
         print(f"{chosen}: restored to {path}")
         return 0
@@ -166,10 +168,10 @@ def _info(source: Path) -> int:
             raise FileNotFoundError("no such file")
         position = PBF(source).replication_state()
     except (OSError, RuntimeError) as e:  # RuntimeError: not an OSM file
-        print(f"{source}: failed ({e})")
+        log.error("%s: failed (%s)", source, e)
         return 1
     if position is None:
-        print(f"{source}: no replication position in its header")
+        log.error("%s: no replication position in its header", source)
         return 1
     stamp = f"{position.timestamp:%Y-%m-%dT%H:%M:%SZ}"
     print(f"{source}: sequence {position.sequence}, {stamp}")

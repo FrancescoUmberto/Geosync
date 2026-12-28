@@ -24,6 +24,12 @@ NEW = Result("europe/italy/sud", Action.FULL_DOWNLOAD)
 FAILED = Result("europe/italy/isole", error=requests.HTTPError("404 Not Found"))
 
 
+def error(caplog: pytest.LogCaptureFixture) -> str:
+    """The only error logged."""
+    [message] = [r.getMessage() for r in caplog.records if r.levelname == "ERROR"]
+    return message
+
+
 class FakeCommands:
     """Replace ``check`` and ``update`` everywhere in the CLI: no network, no files."""
 
@@ -185,7 +191,7 @@ def test_restore(
 def test_restore_failure_exits_with_1(
     monkeypatch: pytest.MonkeyPatch,
     config_file: Path,
-    capsys: pytest.CaptureFixture[str],
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     def restore(config: Config, extract: str, when: int | date) -> Path:
         raise HistoryError("diff 3 is not on disk")
@@ -193,8 +199,7 @@ def test_restore_failure_exits_with_1(
     monkeypatch.setattr(cli, "restore", restore)
     args = ["--config", str(config_file), "--extract", OK.extract, "--sequence", "4"]
     assert run(monkeypatch, "restore", *args) == 1
-    out = capsys.readouterr().out
-    assert out == f"{OK.extract}: failed (diff 3 is not on disk)\n"
+    assert error(caplog) == f"{OK.extract}: failed (diff 3 is not on disk)"
 
 
 def test_restore_the_only_extract_without_naming_it(
@@ -248,7 +253,7 @@ def test_backfill(
 def test_backfill_failure_exits_with_1(
     monkeypatch: pytest.MonkeyPatch,
     config_file: Path,
-    capsys: pytest.CaptureFixture[str],
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     def backfill(config: Config, extract: str, start: date, to: date | None) -> Path:
         raise requests.ConnectionError("no network")
@@ -256,7 +261,7 @@ def test_backfill_failure_exits_with_1(
     monkeypatch.setattr(cli, "backfill", backfill)
     args = ["--config", str(config_file), "--from", "2026-12-01"]
     assert run(monkeypatch, "backfill", *args) == 1
-    assert capsys.readouterr().out == f"{OK.extract}: failed (no network)\n"
+    assert error(caplog) == f"{OK.extract}: failed (no network)"
 
 
 # --- info ------------------------------------------------------------------------
@@ -282,7 +287,7 @@ def test_info(
 def test_info_without_a_position_exits_with_1(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
-    capsys: pytest.CaptureFixture[str],
+    caplog: pytest.LogCaptureFixture,
     content: object,
     message: str,
 ) -> None:
@@ -292,7 +297,7 @@ def test_info_without_a_position_exits_with_1(
     elif isinstance(content, bytes):
         pbf.write_bytes(content)
     assert run(monkeypatch, "info", str(pbf)) == 1
-    assert capsys.readouterr().out.startswith(f"{pbf}: {message}")
+    assert error(caplog).startswith(f"{pbf}: {message}")
 
 
 # --- extract ---------------------------------------------------------------------
@@ -310,11 +315,11 @@ def test_extract_needs_no_config(
 
 
 def test_extract_of_a_missing_file_exits_with_1(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
     source = tmp_path / "missing.osm.pbf"
     assert run(monkeypatch, "extract", str(source), "--bbox", "12,41,13,42") == 1
-    assert capsys.readouterr().out.startswith(f"{source}: failed (No such file")
+    assert error(caplog).startswith(f"{source}: failed (No such file")
 
 
 # --- serve and stop --------------------------------------------------------------
@@ -338,14 +343,14 @@ def test_serve(
 
 
 def test_serve_failure_exits_with_1(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
     def serve(source: Path, bbox: object, port: int) -> Path:
         raise RuntimeError("Docker is not running")
 
     monkeypatch.setattr(cli, "serve", serve)
     assert run(monkeypatch, "serve", "rec.osm.pbf") == 1
-    assert capsys.readouterr().out == "rec.osm.pbf: failed (Docker is not running)\n"
+    assert error(caplog) == "rec.osm.pbf: failed (Docker is not running)"
 
 
 @pytest.mark.parametrize(
@@ -361,3 +366,17 @@ def test_stop(
     monkeypatch.setattr(cli, "stop_overpass", lambda: running)
     assert run(monkeypatch, "stop") == 0
     assert capsys.readouterr().out == f"{message}\n"
+
+
+def test_stop_failure_exits_with_1(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    def stop() -> bool:
+        raise RuntimeError("no docker package")
+
+    monkeypatch.setattr(cli, "stop_overpass", stop)
+    assert run(monkeypatch, "stop") == 1
+    assert error(caplog) == "failed (no docker package)"
+    assert capsys.readouterr().out == ""  # errors are logs, not results

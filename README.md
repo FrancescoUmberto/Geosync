@@ -64,9 +64,9 @@ This installs the `geosync` command and the `geosync` package.
 
    The first run downloads each extract to `data/{zone}-latest.osm.pbf` (e.g. `data/centro-latest.osm.pbf`). Later runs apply only the new diffs, or do nothing if the files are up to date.
 
-Results go to standard output, one line per extract; logs go to standard error. The exit code is `0` if every extract succeeded, `1` if at least one failed (the others are still updated), `2` if the arguments or the configuration are invalid.
+Results go to standard output, one line per extract; logs and the errors of the other commands go to standard error. The exit code is `0` if every extract succeeded, `1` if at least one failed (the others are still updated), `2` if the arguments or the configuration are invalid.
 
-Set `GEOSYNC_LOG_LEVEL=DEBUG` (or `WARNING`, `ERROR`) to change how much is logged. In a terminal, downloads show a progress bar.
+Set `GEOSYNC_LOG_LEVEL=DEBUG` (or `WARNING`, `ERROR`) to change how much is logged. In a terminal, downloads show a progress bar and the time and level of the logs are colored; `NO_COLOR=1` turns the colors off.
 
 ## Configuration
 

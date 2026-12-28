@@ -2,6 +2,17 @@
 
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.5.0] - 2026-12-28
+
+### Added
+
+- In a terminal, the logs of the command line show the time and the level in color. `NO_COLOR=1` turns the colors off.
+
+### Changed
+
+- The log lines of the command line have a new format, e.g. `2026-12-28 16:14:00,412 [INFO] @ [geosync.sync] -- message`.
+- The errors of `info`, `extract`, `serve`, `stop`, `restore` and `backfill` are now logged to standard error instead of printed to standard output. `check` and `update` still print one line per extract, failed or not.
+
 ## [0.4.0] - 2026-12-28
 
 ### Added

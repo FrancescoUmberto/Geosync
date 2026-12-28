@@ -64,7 +64,7 @@ europe/italy/centro: apply diffs (local sequence: 4065)
 europe/italy/sud: failed (404 Client Error: Not Found for url: ...)
 ```
 
-Logs go to standard error, so `geosync check --config osm.yaml > report.txt` saves only the results. In a terminal, downloads and conversions show their progress.
+Logs, and the errors of the other commands, go to standard error, so `geosync check --config osm.yaml > report.txt` saves only the results. In a terminal, downloads and conversions show their progress.
 
 | Exit code | Meaning |
 |---|---|
@@ -79,3 +79,5 @@ The `GEOSYNC_LOG_LEVEL` environment variable sets how much is logged: `DEBUG`, `
 ```bash
 GEOSYNC_LOG_LEVEL=DEBUG geosync check --config osm.yaml
 ```
+
+In a terminal the time and the level are colored; `NO_COLOR=1` turns the colors off.
