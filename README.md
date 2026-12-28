@@ -7,6 +7,8 @@
 
 Keep [Geofabrik](https://download.geofabrik.de/) OpenStreetMap extracts (`.osm.pbf`) up to date, and optionally serve one of them through a local [Overpass API](https://wiki.openstreetmap.org/wiki/Overpass_API).
 
+![geosync updates an extract of Monaco, restores a past day and serves it with Overpass](https://raw.githubusercontent.com/FrancescoUmberto/Geosync/master/docs/demo.gif)
+
 📖 **Documentation:** <https://francescoumberto.github.io/Geosync/>
 
 It works as a command line tool and as a Python library. Each run brings every configured extract to the latest version published by Geofabrik:
