@@ -2,6 +2,12 @@
 
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- `geosync extract --polygon FILE.geojson` (and `geosync.extract()` with a `Polygon`) cuts the area of a GeoJSON polygon, not only a box.
+
 ## [0.5.1] - 2026-12-28
 
 ### Fixed

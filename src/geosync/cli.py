@@ -7,6 +7,7 @@ least one extract failed, 2 if the arguments or the configuration are invalid.
 """
 
 import argparse
+import json
 from datetime import date
 from pathlib import Path
 
@@ -15,7 +16,7 @@ from .extract import extract
 from .history import HistoryError, backfill, restore
 from .log import Logger, configure_logging
 from .serve import serve, stop_overpass
-from .state import PBF, BBox
+from .state import PBF, BBox, Polygon
 from .sync import Result, check, update
 
 log = Logger(__name__)
@@ -69,16 +70,17 @@ def main() -> int:
     inf.add_argument("source", type=Path, help="e.g. data/sud-latest.osm.pbf")
     cut = commands.add_parser("extract", help="cut an area out of an OSM file")
     cut.add_argument("source", type=Path, help="e.g. data/sud-latest.osm.pbf")
-    cut.add_argument(
-        "--bbox",
-        type=_bbox,
-        required=True,
-        help="min_lon,min_lat,max_lon,max_lat",
+    area = cut.add_mutually_exclusive_group(required=True)
+    area.add_argument("--bbox", type=_bbox, help="min_lon,min_lat,max_lon,max_lat")
+    area.add_argument(
+        "--polygon",
+        type=_polygon,
+        help="GeoJSON file with a Polygon, without holes",
     )
     cut.add_argument(
         "--output",
         type=Path,
-        help="its extension sets the format; default: {name}_{bbox}.osm.pbf",
+        help="its extension sets the format; default: {name}_{bbox or polygon}.osm.pbf",
     )
     srv = commands.add_parser("serve", help="serve an OSM file with Overpass")
     srv.add_argument(
@@ -112,7 +114,7 @@ def main() -> int:
         return 0
     if args.command == "extract":
         try:
-            path = extract(args.source, args.bbox, args.output)
+            path = extract(args.source, args.bbox or args.polygon, args.output)
         except (OSError, RuntimeError) as e:
             log.error("%s: failed (%s)", args.source, e)
             return 1
@@ -187,3 +189,11 @@ def _bbox(text: str) -> BBox:
         return BBox(*values)
     except ValueError as e:
         raise argparse.ArgumentTypeError(str(e)) from e
+
+
+def _polygon(text: str) -> Polygon:
+    """``--polygon FILE``: a GeoJSON ``Polygon``, or a ``Feature`` holding one."""
+    try:
+        return Polygon.from_geojson(json.loads(Path(text).read_text()))
+    except (OSError, ValueError) as e:  # JSONDecodeError is a ValueError
+        raise argparse.ArgumentTypeError(f"{text}: {e}") from e

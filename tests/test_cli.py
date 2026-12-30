@@ -1,5 +1,6 @@
 """CLI tests. ``check`` and ``update`` are fakes here: they have their own tests."""
 
+import json
 import sys
 from collections.abc import Callable
 from datetime import UTC, date, datetime
@@ -111,7 +112,8 @@ def test_prints_one_line_per_extract(
         (["update", "--config", "invalid.yaml"], "at least one extract"),
         (["restore", "--config", "x.yaml", "--extract", "e"], "--sequence --date"),
         (["backfill", "--config", "x.yaml"], "required: --from"),
-        (["extract", "x.osm.pbf"], "required: --bbox"),
+        (["extract", "x.osm.pbf"], "one of the arguments --bbox --polygon"),
+        (["extract", "x.osm.pbf", "--polygon", "missing.json"], "missing.json"),
         (["extract", "x.osm.pbf", "--bbox", "12,41,13"], "expected 4 numbers"),
         (["extract", "x.osm.pbf", "--bbox", "13,41,12,42"], "Invalid bbox"),
         (["extract", "x.osm.pbf", "--bbox", "a,b,c,d"], "could not convert"),
@@ -310,6 +312,20 @@ def test_extract_needs_no_config(
     write_area(source)
     assert run(monkeypatch, "extract", str(source), "--bbox", "12,41,13,42") == 0
     target = tmp_path / "centro-latest_12_41_13_42.osm.pbf"
+    assert capsys.readouterr().out == f"{source}: extracted to {target}\n"
+    assert ids(target) == ["n1", "n2", "w10", "r20", "r22"]
+
+
+def test_extract_with_a_polygon(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    source = tmp_path / "centro-latest.osm.pbf"
+    write_area(source)
+    ring = [[12.2, 41.2], [12.8, 41.2], [12.5, 41.8], [12.2, 41.2]]
+    file = tmp_path / "area.geojson"
+    file.write_text(json.dumps({"type": "Polygon", "coordinates": [ring]}))
+    assert run(monkeypatch, "extract", str(source), "--polygon", str(file)) == 0
+    target = tmp_path / "centro-latest_polygon.osm.pbf"
     assert capsys.readouterr().out == f"{source}: extracted to {target}\n"
     assert ids(target) == ["n1", "n2", "w10", "r20", "r22"]
 

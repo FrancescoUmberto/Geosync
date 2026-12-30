@@ -1,11 +1,13 @@
+import json
 import os
 import shutil
 import subprocess
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import astuple, dataclass
 from datetime import datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from typing import Any
 
 import osmium
 from osmium.replication.utils import get_replication_header
@@ -117,6 +119,63 @@ class BBox:
         )
 
 
+@dataclass(frozen=True)
+class Polygon:
+    """
+    An area in WGS84 degrees: one closed ring of ``(lon, lat)`` points, without holes.
+    Crossing the antimeridian is not supported.
+    """
+
+    ring: tuple[tuple[float, float], ...]
+
+    def __post_init__(self) -> None:
+        ring = self.ring
+        if len(ring) < 4 or ring[0] != ring[-1]:
+            raise ValueError("Invalid polygon: the ring needs 4+ points, first == last")
+        if not all(-180 <= lon <= 180 and -90 <= lat <= 90 for lon, lat in ring):
+            raise ValueError("Invalid polygon: lon in -180..180, lat in -90..90")
+
+    @classmethod
+    def from_geojson(cls, data: Mapping[str, Any]) -> "Polygon":
+        """
+        A ``Polygon`` from a GeoJSON ``Polygon`` or a ``Feature`` holding one.
+
+        :raises ValueError: if it is anything else, has holes, or the ring is invalid.
+        """
+        geometry = data.get("geometry") if data.get("type") == "Feature" else data
+        if not isinstance(geometry, Mapping) or geometry.get("type") != "Polygon":
+            raise ValueError("Invalid polygon: expected a GeoJSON Polygon or Feature")
+        rings = geometry.get("coordinates")
+        if not isinstance(rings, list) or len(rings) != 1:
+            raise ValueError("Invalid polygon: exactly one ring, holes not supported")
+        try:
+            return cls(tuple((float(p[0]), float(p[1])) for p in rings[0]))
+        except (TypeError, IndexError) as e:
+            raise ValueError(f"Invalid polygon: {e}") from e
+
+    def __str__(self) -> str:
+        return "polygon"
+
+    def geojson(self) -> str:
+        return json.dumps({"type": "Polygon", "coordinates": [self.ring]})
+
+    def contains(self, location: osmium.osm.Location) -> bool:
+        """Ray casting; points on the border may go either way."""
+        if not location.valid():
+            return False
+        lon, lat = location.lon, location.lat
+        inside = False
+        for (x1, y1), (x2, y2) in zip(self.ring, self.ring[1:], strict=False):
+            if (y1 > lat) != (y2 > lat) and lon < (x2 - x1) * (lat - y1) / (
+                y2 - y1
+            ) + x1:
+                inside = not inside
+        return inside
+
+
+Area = BBox | Polygon
+
+
 def as_bbox(value: "BBox | Sequence[float]") -> BBox:
     """A ``BBox``, from itself or from ``[min_lon, min_lat, max_lon, max_lat]``."""
     if isinstance(value, BBox):
@@ -143,9 +202,9 @@ def _read(pbf: PBF, label: str) -> Iterator[OSMEntity]:
         bar.update(count % PROGRESS_STEP)
 
 
-def _select_bbox(pbf: PBF, bbox: BBox) -> dict[str, set[int]]:
+def _select_area(pbf: PBF, area: Area) -> dict[str, set[int]]:
     """
-    IDs of the nodes in ``bbox``, the ways using them with all their nodes, and the
+    IDs of the nodes in ``area``, the ways using them with all their nodes, and the
     relations using either: ``{"n": ..., "w": ..., "r": ...}``.
 
     Like the ``complete_ways`` strategy of ``osmium extract``: ways stay whole, while
@@ -160,7 +219,7 @@ def _select_bbox(pbf: PBF, bbox: BBox) -> dict[str, set[int]]:
     relations: set[int] = set()
     for obj in _read(pbf, "selecting"):
         if isinstance(obj, osmium.osm.Node):
-            if bbox.contains(obj.location):
+            if area.contains(obj.location):
                 nodes.add(obj.id)
         elif isinstance(obj, osmium.osm.Way):
             refs = [node.ref for node in obj.nodes]
@@ -185,7 +244,7 @@ class BZ2:
 
     def __init__(self, path: Path, bbox: BBox | None = None) -> None:
         """
-        :param bbox: If given, only this area is kept (see ``_select_bbox``): it
+        :param bbox: If given, only this area is kept (see ``_select_area``): it
             takes a second read of the PBF, but much less to write.
         """
         self.path: Path = path
@@ -218,27 +277,27 @@ class BZ2:
         log.info("Converted %s", self.path.name)
 
 
-def write_area(source: Path, target: Path, bbox: BBox | None) -> None:
+def write_area(source: Path, target: Path, area: Area | None) -> None:
     """
-    Write ``source``, or only the area ``bbox`` of it, to ``target``, in the format
-    of its extension. ``target`` appears only when complete, without a replication
-    header.
+    Write ``source``, or only the ``area`` of it (a box or a polygon), to ``target``,
+    in the format of its extension. ``target`` appears only when complete, without a
+    replication header.
 
-    With a bbox, osmium-tool (the ``osmium`` command) selects the area if it is
-    installed, about 50 times faster; otherwise ``_select_bbox`` does, in Python.
-    osmium-tool also keeps the relations that contain selected relations.
+    With an area, osmium-tool (the ``osmium`` command) selects it if it is installed,
+    about 50 times faster; otherwise ``_select_area`` does, in Python. osmium-tool
+    also keeps the relations that contain selected relations.
 
     :raises RuntimeError: if ``source`` cannot be read.
     """
-    tool = shutil.which("osmium") if bbox else None
+    tool = shutil.which("osmium") if area else None
     with TemporaryDirectory(dir=target.parent) as tmp:
         new = Path(tmp) / target.name
-        if bbox and tool:
-            _osmium_extract(tool, source, new, bbox)
+        if area and tool:
+            _osmium_extract(tool, source, new, area)
         else:
-            if bbox:
+            if area:
                 log.info("osmium-tool not found: selecting the area in Python, slower")
-            selected = _select_bbox(PBF(source), bbox) if bbox else None
+            selected = _select_area(PBF(source), area) if area else None
             with osmium.SimpleWriter(str(new)) as writer:
                 for obj in _read(PBF(source), new.name):
                     if selected is None or obj.id in selected[obj.type_str()]:
@@ -246,9 +305,14 @@ def write_area(source: Path, target: Path, bbox: BBox | None) -> None:
         os.replace(new, target)
 
 
-def _osmium_extract(tool: str, source: Path, target: Path, bbox: BBox) -> None:
-    box = ",".join(str(value) for value in astuple(bbox))
-    command = [tool, "extract", "--strategy", "complete_ways", "--bbox", box]
+def _osmium_extract(tool: str, source: Path, target: Path, area: Area) -> None:
+    command = [tool, "extract", "--strategy", "complete_ways"]
+    if isinstance(area, Polygon):
+        file = target.with_name("area.geojson")  # in the temporary folder of target
+        file.write_text(area.geojson())
+        command += ["--polygon", str(file)]
+    else:
+        command += ["--bbox", ",".join(str(value) for value in astuple(area))]
     log.debug("Running %s", " ".join([*command, str(source)]))
     done = subprocess.run(
         [*command, "--output", str(target), str(source)],

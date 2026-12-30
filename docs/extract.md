@@ -8,6 +8,7 @@ geosync extract data/sud-latest.osm.pbf --bbox 16.85,41.11,16.88,41.13 --output 
 ```
 
 - `--bbox` is `min_lon,min_lat,max_lon,max_lat` in degrees (west, south, east, north).
+- `--polygon FILE` cuts the area of a GeoJSON `Polygon` (or a `Feature` holding one) instead of a box. One ring, no holes, no crossing of the antimeridian. It excludes `--bbox`, and the default output is named `sud-latest_polygon.osm.pbf`.
 - `--output` is optional, and its extension sets the format: `.osm.pbf`, `.osm.bz2` or `.osm`. By default the file goes next to the source, named after the box: `sud-latest_16.85_41.11_16.88_41.13.osm.pbf`. An existing file is replaced.
 
 From Python:
@@ -17,6 +18,8 @@ from geosync import extract
 
 path = extract("data/sud-latest.osm.pbf", [16.85, 41.11, 16.88, 41.13])
 ```
+
+With a polygon: `extract("data/sud-latest.osm.pbf", Polygon.from_geojson(data))`, with `from geosync.state import Polygon`.
 
 ## What is kept
 
