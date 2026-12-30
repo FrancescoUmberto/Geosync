@@ -19,7 +19,7 @@ It works as a command line tool and as a Python library. Each run brings every c
 - **Recovery.** A corrupted file, a missing diff or an extract too far behind lead to a full download.
 - **Overpass.** One extract, optionally cut to a bounding box, can be served by the [`wiktorn/overpass-api`](https://github.com/wiktorn/Overpass-API) Docker image, rebuilt whenever the extract changes.
 - **History.** Optionally, the diffs are kept with a base copy, so any version of the last days can be restored.
-- **Areas.** `geosync extract` cuts a bounding box out of any OSM file.
+- **Areas.** `geosync extract` cuts a bounding box or a polygon out of any OSM file.
 
 ## Requirements
 

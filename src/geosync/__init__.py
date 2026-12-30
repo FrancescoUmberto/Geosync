@@ -10,7 +10,7 @@ from .config import (
 from .extract import extract
 from .history import HistoryError, backfill, restore
 from .serve import serve, stop_overpass
-from .state import BBox, ReplicationState
+from .state import BBox, Polygon, ReplicationState
 from .sync import Action, Result, check, update
 
 __all__ = [
@@ -21,6 +21,7 @@ __all__ = [
     "HistoryConfig",
     "HistoryError",
     "OverpassConfig",
+    "Polygon",
     "RecoveryConfig",
     "ReplicationState",
     "Result",

@@ -29,6 +29,19 @@ for result in update(config):  # check(config) tells what update would do
         print(f"{result.extract}: {result.action.value}")
 ```
 
+## Cutting an area
+
+{func}`geosync.extract` takes a box or a {class}`geosync.Polygon`:
+
+```python
+from geosync import BBox, Polygon, extract
+
+extract("data/sud-latest.osm.pbf", BBox(16.85, 41.11, 16.88, 41.13))
+extract("data/sud-latest.osm.pbf", Polygon.from_geojson(geojson_dict))
+```
+
+See {doc}`extract` for the polygon format.
+
 ## Results and errors
 
 {func}`geosync.update` and {func}`geosync.check` return one {class}`geosync.Result` per extract, in the order of `extracts`. They never raise for a single extract: a `Result` carries either the {class}`geosync.Action` and the local position, or the error. An invalid configuration raises {class}`geosync.ConfigError`, when the `Config` is created.
