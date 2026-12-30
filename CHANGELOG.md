@@ -6,7 +6,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 
-- `geosync extract --polygon FILE.geojson` (and `geosync.extract()` with a `Polygon`) cuts the area of a GeoJSON polygon, not only a box.
+- `geosync extract --polygon FILE.geojson` cuts the area of a GeoJSON polygon instead of a box. In Python, pass a `Polygon` to `geosync.extract()`.
 
 ## [0.5.1] - 2026-12-28
 

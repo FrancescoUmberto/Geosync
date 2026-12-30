@@ -15,7 +15,7 @@ def extract(
     target: Path | str | None = None,
 ) -> Path:
     """
-    Write the area ``bbox`` (a box or a ``Polygon``) of ``source`` to a new file.
+    Write the area ``bbox``, a box or a ``Polygon``, of ``source`` to a new file.
 
     Ways crossing the border stay whole, with all their nodes; relations keep only
     the members selected anyway (the ``complete_ways`` strategy of osmium). The
@@ -23,11 +23,12 @@ def extract(
     an area.
 
     :param bbox: ``[min_lon, min_lat, max_lon, max_lat]``, a ``BBox`` or a ``Polygon``.
+        Default name of the file: ``{name}_polygon.osm.pbf`` for a polygon.
     :param target: Its extension sets the format: ``.osm.pbf``, ``.osm.bz2``,
         ``.osm``. Default: next to ``source``, ``{name}_{bbox}.osm.pbf``. An existing
         file is replaced.
     :return: The path of the new file.
-    :raises ValueError: if ``bbox`` is invalid.
+    :raises ValueError: if ``bbox`` is not a valid box.
     :raises FileNotFoundError: if ``source`` does not exist.
     :raises RuntimeError: if ``source`` cannot be read.
     """

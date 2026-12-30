@@ -13,6 +13,8 @@
 
 ```{eval-rst}
 .. autofunction:: geosync.extract
+.. autoclass:: geosync.Polygon
+   :members: from_geojson
 ```
 
 ## Overpass

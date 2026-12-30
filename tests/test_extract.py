@@ -105,7 +105,10 @@ def test_polygon_excludes_what_the_box_around_it_includes(
     ("data", "message"),
     [
         ({"type": "Point", "coordinates": [1, 2]}, "expected a GeoJSON Polygon"),
-        ({"type": "Polygon", "coordinates": [[[0, 0], [1, 0], [0, 0]]]}, "4\\+ points"),
+        (
+            {"type": "Polygon", "coordinates": [[[0, 0], [1, 0], [0, 0]]]},
+            "at least 4 points",
+        ),
         (
             {"type": "Polygon", "coordinates": [[[0, 0], [1, 0], [1, 1], [0, 1]]]},
             "first",

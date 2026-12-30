@@ -75,12 +75,15 @@ def main() -> int:
     area.add_argument(
         "--polygon",
         type=_polygon,
-        help="GeoJSON file with a Polygon, without holes",
+        help="GeoJSON file with a Polygon (one ring, no holes)",
     )
     cut.add_argument(
         "--output",
         type=Path,
-        help="its extension sets the format; default: {name}_{bbox or polygon}.osm.pbf",
+        help=(
+            "its extension sets the format; "
+            "default: {name}_{bbox}.osm.pbf, or {name}_polygon.osm.pbf"
+        ),
     )
     srv = commands.add_parser("serve", help="serve an OSM file with Overpass")
     srv.add_argument(

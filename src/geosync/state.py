@@ -122,8 +122,8 @@ class BBox:
 @dataclass(frozen=True)
 class Polygon:
     """
-    An area in WGS84 degrees: one closed ring of ``(lon, lat)`` points, without holes.
-    Crossing the antimeridian is not supported.
+    An area in WGS84 degrees: one closed ring of ``(lon, lat)`` points. It cannot have
+    holes or cross the antimeridian.
     """
 
     ring: tuple[tuple[float, float], ...]
@@ -131,7 +131,10 @@ class Polygon:
     def __post_init__(self) -> None:
         ring = self.ring
         if len(ring) < 4 or ring[0] != ring[-1]:
-            raise ValueError("Invalid polygon: the ring needs 4+ points, first == last")
+            raise ValueError(
+                "Invalid polygon: a ring needs at least 4 points, "
+                "the last equal to the first"
+            )
         if not all(-180 <= lon <= 180 and -90 <= lat <= 90 for lon, lat in ring):
             raise ValueError("Invalid polygon: lon in -180..180, lat in -90..90")
 
@@ -140,7 +143,8 @@ class Polygon:
         """
         A ``Polygon`` from a GeoJSON ``Polygon`` or a ``Feature`` holding one.
 
-        :raises ValueError: if it is anything else, has holes, or the ring is invalid.
+        :raises ValueError: if it is another kind of GeoJSON, has holes, or its ring is
+            invalid.
         """
         geometry = data.get("geometry") if data.get("type") == "Feature" else data
         if not isinstance(geometry, Mapping) or geometry.get("type") != "Polygon":
@@ -160,7 +164,7 @@ class Polygon:
         return json.dumps({"type": "Polygon", "coordinates": [self.ring]})
 
     def contains(self, location: osmium.osm.Location) -> bool:
-        """Ray casting; points on the border may go either way."""
+        """Ray casting. A point exactly on the border can fall on either side."""
         if not location.valid():
             return False
         lon, lat = location.lon, location.lat
