@@ -19,7 +19,7 @@ from geosync import extract
 path = extract("data/sud-latest.osm.pbf", [16.85, 41.11, 16.88, 41.13])
 ```
 
-With a polygon: `extract("data/sud-latest.osm.pbf", Polygon.from_geojson(data))`, with `from geosync.state import Polygon`.
+With a polygon: `extract("data/sud-latest.osm.pbf", Polygon.from_geojson(data))`, with `from geosync import Polygon`.
 
 ## What is kept
 
